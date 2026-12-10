@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Gold Miner</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<style>
+  :root {
+    --gold: #f6c945;
+    --gold-2: #d9a529;
+    --gold-3: #8a6410;
+    --line: rgba(246, 201, 69, .28);
+    --text: #f2e8d6;
+    --muted: #b6a68c;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; margin: 0; }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 14px;
+    background: radial-gradient(circle at 50% -10%, #332a19 0%, #171209 45%, #080604 100%);
+    color: var(--text);
+    font-family: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  /* ---------- 舞台 ---------- */
+  #stage {
+    position: relative;
+    width: min(96vw, 960px);
+    aspect-ratio: 960 / 640;
+    border-radius: 16px;
+    background: #0b0805;
+    box-shadow:
+      0 0 0 1px rgba(246, 201, 69, .18),
+      0 24px 70px rgba(0, 0, 0, .75),
+      inset 0 0 120px rgba(0, 0, 0, .6);
+    overflow: hidden;
+  }
+
+  #game {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: pointer;
+  }
+
+  /* ---------- 遮罩层 ---------- */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 22px;
+    background: radial-gradient(circle at 50% 40%, rgba(52, 38, 16, .82), rgba(6, 5, 3, .96) 78%);
+    animation: fadeIn .22s ease;
+  }
+
+  .overlay.hidden { display: none; }
+
+  /* 用素材图作整屏背景 */
+  #screen-menu {
+    background:
+      radial-gradient(circle at 38% 42%, rgba(8, 6, 3, .22) 0%, rgba(8, 6, 3, .82) 66%, rgba(6, 5, 3, .95) 100%),
+      url("assets/gold-miner/ui-start.png") center 12% / cover no-repeat;
+  }
+
+  #screen-clear {
+    background:
+      linear-gradient(180deg, rgba(12, 8, 2, .5) 0%, rgba(10, 7, 2, .86) 100%),
+      url("assets/gold-miner/ui-clear.png") center / cover no-repeat;
+  }
+
+  #screen-over {
+    background:
+      radial-gradient(circle at 50% 30%, rgba(120, 26, 8, .35) 0%, rgba(10, 5, 2, .93) 62%),
+      linear-gradient(180deg, rgba(26, 8, 2, .82), rgba(8, 4, 2, .96)),
+      url("assets/gold-miner/bg-1.jpg") center / cover no-repeat;
+  }
+
+  #screen-clear .panel {
+    border-color: rgba(246, 201, 69, .42);
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, .55),
+      0 0 46px rgba(255, 190, 60, .16),
+      0 18px 50px rgba(0, 0, 0, .7);
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .panel {
+    width: min(430px, 100%);
+    max-height: 100%;
+    overflow: auto;
+    padding: 24px 28px 22px;
+    text-align: center;
+    border-radius: 18px;
+    background: linear-gradient(180deg, rgba(38, 29, 17, .93), rgba(20, 15, 9, .95));
+    border: 1px solid var(--line);
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, .5),
+      0 18px 50px rgba(0, 0, 0, .6),
+      inset 0 1px 0 rgba(255, 232, 170, .12);
+    animation: popIn .26s cubic-bezier(.2, .9, .3, 1.2);
+  }
+
+  .panel.wide { width: min(640px, 100%); }
+
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(10px) scale(.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .logo {
+    margin: 0;
+    font-size: 38px;
+    letter-spacing: 6px;
+    background: linear-gradient(180deg, #ffe89a 10%, var(--gold) 45%, #a9761a 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 6px 22px rgba(246, 201, 69, .18);
+  }
+
+  .logo.small { font-size: 21px; letter-spacing: 2px; }
+
+  .logo.small span { color: var(--gold); -webkit-text-fill-color: var(--gold); }
+
+  .sub {
+    margin: 6px 0 18px;
+    font-size: 12px;
+    letter-spacing: 3px;
+    color: var(--muted);
+  }
+
+  .field-label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-align: left;
+  }
+
+  input[type="text"] {
+    width: 100%;
+    padding: 13px 15px;
+    margin-bottom: 16px;
+    font-size: 16px;
+    color: var(--text);
+    background: rgba(0, 0, 0, .45);
+    border: 1px solid rgba(246, 201, 69, .25);
+    border-radius: 10px;
+    outline: none;
+    transition: border-color .18s, box-shadow .18s;
+    font-family: inherit;
+  }
+
+  input[type="text"]:focus {
+    border-color: rgba(246, 201, 69, .75);
+    box-shadow: 0 0 0 3px rgba(246, 201, 69, .12);
+  }
+
+  .btn {
+    display: inline-block;
+    width: 100%;
+    padding: 12px 20px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #2b1e05;
+    cursor: pointer;
+    border: none;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #ffe591, var(--gold) 55%, #c8901f);
+    box-shadow: 0 5px 0 #7c5a10, 0 10px 22px rgba(0, 0, 0, .45);
+    transition: transform .08s, box-shadow .08s, filter .15s;
+    font-family: inherit;
+  }
+
+  .btn:hover { filter: brightness(1.06); }
+
+  .btn:active {
+    transform: translateY(3px);
+    box-shadow: 0 2px 0 #7c5a10, 0 6px 14px rgba(0, 0, 0, .4);
+  }
+
+  .btn.ghost {
+    margin-top: 9px;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid rgba(246, 201, 69, .22);
+    box-shadow: none;
+  }
+
+  .btn.ghost:active { transform: translateY(1px); }
+
+  .tip {
+    margin: 12px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+
+  .rules {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin: 14px 0 18px;
+    text-align: left;
+  }
+
+  .rule-col h3 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: var(--gold-2);
+    font-weight: 600;
+  }
+
+  .rule-col ul {
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+    font-size: 12.5px;
+    line-height: 1.75;
+    color: #e4d8c3;
+  }
+
+  .rule-col ul li::before {
+    content: "▸ ";
+    color: var(--gold-3);
+  }
+
+  ul.items { display: grid; grid-template-columns: 1fr; gap: 1px; }
+
+  ul.items li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    line-height: 1.75;
+  }
+
+  ul.items li::before { content: ""; }
+
+  ul.items li img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+    flex: 0 0 auto;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6));
+  }
+
+  ul.items li i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    flex: 0 0 auto;
+  }
+
+  ul.items li span { flex: 1; color: #ded2bd; }
+
+  ul.items li b {
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+
+  .stats { display: grid; gap: 8px; margin: 16px 0 18px; }
+
+  .stats > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 9px 14px;
+    font-size: 13px;
+    color: var(--muted);
+    background: rgba(0, 0, 0, .3);
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, .05);
+  }
+
+  .stats b {
+    font-size: 19px;
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .headline { margin: 0 0 2px; font-size: 30px; letter-spacing: 4px; }
+
+  .headline.ok { color: #ffd85e; text-shadow: 0 0 26px rgba(255, 200, 60, .45); }
+
+  .headline.bad { color: #ff8b7a; text-shadow: 0 0 26px rgba(255, 100, 80, .35); }
+
+  @media (max-width: 640px) {
+    .logo { font-size: 28px; letter-spacing: 4px; }
+    .panel { padding: 20px 18px 16px; }
+    .rules { grid-template-columns: 1fr; gap: 2px; }
+    .rule-col ul { margin-bottom: 6px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="game" width="960" height="640"></canvas>
+
+  <!-- ============ 登录 ============ -->
+  <div class="overlay" id="screen-login">
+    <div class="panel">
+      <h1 class="logo">黄金矿工</h1>
+      <p class="sub">Gold Miner</p>
+      <form id="loginForm" autocomplete="off">
+        <label class="field-label" for="nickname">矿工代号</label>
+        <input id="nickname" type="text" maxlength="12" placeholder="输入名字，开始下矿" autofocus />
+        <button class="btn" type="submit">进入矿场</button>
+      </form>
+      <p class="tip">输入后按 Enter 也可进入 · 进度保存在本地</p>
+    </div>
+  </div>
+
+  <!-- ============ 开始界面 ============ -->
+  <div class="overlay hidden" id="screen-menu">
+    <div class="panel wide">
+      <h2 class="logo small">欢迎回来，<span id="menuUser">矿工</span></h2>
+      <p class="sub" style="margin-bottom:4px">目标达成才能进入更深一层</p>
+      <div class="rules">
+        <div class="rule-col">
+          <h3>操作</h3>
+          <ul>
+            <li><b>空格 / ↓ / Enter</b>　放出钩爪</li>
+            <li><b>鼠标点击画面</b>　也可以放钩</li>
+            <li><b>P / Esc</b>　暂停　<b>M</b>　静音</li>
+          </ul>
+          <h3>规则</h3>
+          <ul>
+            <li>倒计时内达到目标分即可过关</li>
+            <li>物品越重，钩爪收回越慢</li>
+            <li>炸药可补充 5 秒时间</li>
+          </ul>
+        </div>
+        <div class="rule-col">
+          <h3>物品分值</h3>
+          <ul class="items" id="valueList"></ul>
+        </div>
+      </div>
+      <button class="btn" id="btnStart">开 始 挖 矿</button>
+      <p class="tip">历史最高分：<span id="menuBest">0</span></p>
+    </div>
+  </div>
+
+  <!-- ============ 过关 ============ -->
+  <div class="overlay hidden" id="screen-clear">
+    <div class="panel">
+      <h2 class="headline ok">过 关 !</h2>
+      <p class="sub" id="clearLevel">第 1 关完成</p>
+      <div class="stats">
+        <div><span>本关得分</span><b id="clearScore">0</b></div>
+        <div><span>时间奖励</span><b id="clearBonus">0</b></div>
+        <div><span>累计总分</span><b id="clearTotal">0</b></div>
+      </div>
+      <button class="btn" id="btnNext">进入下一关</button>
+    </div>
+  </div>
+
+  <!-- ============ 失败 ============ -->
+  <div class="overlay hidden" id="screen-over">
+    <div class="panel">
+      <h2 class="headline bad">挖矿失败</h2>
+      <p class="sub" id="overReason">时间耗尽，未达成目标</p>
+      <div class="stats">
+        <div><span>最终得分</span><b id="overScore">0</b></div>
+        <div><span>到达关卡</span><b id="overLevel">1</b></div>
+        <div><span>历史最高</span><b id="overBest">0</b></div>
+      </div>
+      <button class="btn" id="btnRetry">再 来 一 局</button>
+      <button class="btn ghost" id="btnHome">返回主菜单</button>
+    </div>
+  </div>
+
+  <!-- ============ 暂停 ============ -->
+  <div class="overlay hidden" id="screen-pause">
+    <div class="panel">
+      <h2 class="headline" style="font-size:26px">已 暂 停</h2>
+      <p class="sub">按 P 或 Esc 继续</p>
+      <button class="btn" id="btnResume">继 续 挖 矿</button>
+      <button class="btn ghost" id="btnQuit">放弃本局</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ==================================================================
+   * 1. 配置区 —— 改数值、加物品、换素材，只改这一段
+   * ================================================================== */
+
+  const W = 960;
+  const H = 640;
+  const CAVE_TOP = 96;
+  const PIVOT = { x: W / 2, y: 94 };
+
+  const MAX_ANGLE = 1.26;
+  const MIN_LEN = 44;
+  const MAX_LEN = 800;
+  const EXTEND_SPEED = 660;
+  const EMPTY_RETRACT = 920;
+  const RETRACT_BASE = 620;
+  const MIN_RETRACT = 70;
+  const BONUS_PER_SEC = 8;
+
+  const ASSET_DIR = 'assets/gold-miner/';
+
+  /** 图片素材表 */
+  const IMAGE_FILES = {
+    bg0: 'bg-0.jpg',
+    bg1: 'bg-1.jpg',
+    smallGold: 'small-gold.png',
+    goldBig: 'big-gold.png',
+    diamond: 'diamond.png',
+    stone: 'stone.png',
+    barrel: 'barrel.png',
+    dynamite: 'dynamite.png',
+    hook: 'hook.png',
+    miner: 'miner.png',
+    brick: 'brick.png',
+  };
+
+  /** 音效素材表 */
+  const SOUND_FILES = {
+    dig: 'audio/dig.mp3',
+    high: 'audio/value-high.mp3',
+    normal: 'audio/value-normal.mp3',
+    low: 'audio/value-low.mp3',
+    boom: 'audio/explosive.mp3',
+    cut: 'audio/cut-scene.mp3',
+    bgm: 'audio/bgm.mp3',
+  };
+
+  /**
+   * 物品表
+   *  r      碰撞 / 占位半径
+   *  w, h   贴图绘制尺寸
+   *  score  分值，weight 重量（越大收回越慢）
+   *  timeBonus 抓到后增加的时间（炸药专用）
+   *  shape  素材缺失时的矢量兜底形状
+   */
+  const ITEM_TYPES = {
+    dynamite: {
+      label: '炸药', sprite: 'dynamite', w: 30, h: 59, r: 15,
+      score: 0, weight: 1.2, timeBonus: 5, note: '时间 +5s',
+      color: '#d94b3a', rot: 0.16, shape: 'stick',
+    },
+    diamond: {
+      label: '钻石', sprite: 'diamond', w: 46, h: 36, r: 16,
+      score: 700, weight: 1.6,
+      color: '#7fe3f0', rot: 0.22, shape: 'diamond',
+    },
+    barrel: {
+      label: '火药桶', sprite: 'barrel', w: 60, h: 74, r: 28,
+      score: 350, weight: 5.0,
+      color: '#c9a06a', rot: 0.12, shape: 'barrel',
+    },
+    goldBig: {
+      label: '大金块', sprite: 'goldBig', w: 70, h: 70, r: 27,
+      score: 200, weight: 2.4,
+      color: '#f0bf24', rot: 0.3, shape: 'gold',
+    },
+    goldSmall: {
+      label: '小金块', sprite: 'smallGold', w: 44, h: 44, r: 17,
+      score: 60, weight: 1.0,
+      color: '#fad75a', rot: 0.3, shape: 'gold',
+    },
+    stone: {
+      label: '石头', sprite: 'stone', w: 46, h: 46, r: 18,
+      score: 20, weight: 3.4,
+      color: '#8c969e', rot: 0.3, shape: 'rock',
+    },
+  };
+
+  /** 关卡难度曲线：等级越高，目标越高、时间越短、摆速越快、石头越多 */
+  function levelConfig(n) {
+    return {
+      level: n,
+      goal: 650 + (n - 1) * 320,
+      time: Math.max(40, 64 - (n - 1) * 2),
+      swingSpeed: Math.min(2.55, 1.5 + (n - 1) * 0.1),
+      counts: {
+        goldSmall: 5 + Math.min(n, 7),
+        goldBig: 2 + Math.floor(n * 0.9),
+        diamond: 1 + Math.floor((n - 1) / 3),
+        stone: 2 + Math.floor(n * 1.3),
+        barrel: 1 + Math.floor(n / 2),
+        dynamite: 1 + (n >= 3 ? 1 : 0),
+      },
+    };
+  }
+
+  /* ==================================================================
+   * 2. 工具函数
+   * ================================================================== */
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const dist2 = (x1, y1, x2, y2) => {
+    const dx = x1 - x2, dy = y1 - y2;
+    return dx * dx + dy * dy;
+  };
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  /* ==================================================================
+   * 3. 素材加载
+   * ================================================================== */
+
+  const IMG = {};
+  const SFX = {};
+  let BGM = null;
+
+  function imgReady(key) {
+    const im = IMG[key];
+    return !!(im && im.complete && im.naturalWidth > 0);
+  }
+
+  function loadImages() {
+    if (typeof Image === 'undefined') return;   // 无浏览器环境时跳过
+    Object.keys(IMAGE_FILES).forEach(function (key) {
+      const im = new Image();
+      im.src = ASSET_DIR + IMAGE_FILES[key];
+      IMG[key] = im;
+    });
+  }
+
+  /* ==================================================================
+   * 4. 音效
+   * ================================================================== */
+
+  const Sound = (function () {
+    let muted = false;
+    let started = false;
+
+    function create(key) {
+      if (typeof Audio === 'undefined') return null;
+      try {
+        const a = new Audio(ASSET_DIR + SOUND_FILES[key]);
+        a.preload = 'auto';
+        a.volume = key === 'bgm' ? 0.3 : 0.55;
+        return a;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function get(key) {
+      if (!SFX[key]) SFX[key] = create(key);
+      return SFX[key];
+    }
+
+    return {
+      play: function (key) {
+        if (muted) return;
+        const a = get(key);
+        if (!a) return;
+        try {
+          a.currentTime = 0;
+          const p = a.play();
+          if (p && p.catch) p.catch(function () {});
+        } catch (e) {}
+      },
+      startBgm: function () {
+        if (!BGM) BGM = create('bgm');
+        if (!BGM) return;
+        BGM.loop = true;
+        started = true;
+        if (!muted) {
+          try {
+            const p = BGM.play();
+            if (p && p.catch) p.catch(function () {});
+          } catch (e) {}
+        }
+      },
+      pauseBgm: function () {
+        if (BGM && started) { try { BGM.pause(); } catch (e) {} }
+      },
+      resumeBgm: function () {
+        if (BGM && started && !muted) {
+          try { BGM.play().catch(function () {}); } catch (e) {}
+        }
+      },
+      toggle: function () {
+        muted = !muted;
+        if (BGM && started) {
+          if (muted) { try { BGM.pause(); } catch (e) {} }
+          else { try { BGM.play().catch(function () {}); } catch (e) {} }
+        }
+        return muted;
+      },
+      get muted() { return muted; },
+    };
+  })();
+
+  /* ==================================================================
+   * 5. 游戏数据
+   * ================================================================== */
+
+  const game = {
+    state: 'login',   // login | menu | playing | paused | levelclear | gameover
+    user: '',
+    level: 1,
+    config: null,
+    goal: 0,
+    levelScore: 0,
+    totalScore: 0,
+    timeLeft: 0,
+    levelTime: 0,
+    items: [],
+    hook: null,
+    popups: [],
+    shake: 0,
+    intro: 0,
+    pendingWin: 0,
+    best: 0,
+  };
+
+  function newHook() {
+    return {
+      angle: 0,
+      phase: 0,
+      len: MIN_LEN,
+      state: 'swing',
+      grabbed: null,
+      tipX: PIVOT.x,
+      tipY: PIVOT.y + MIN_LEN,
+    };
+  }
+
+  /* ==================================================================
+   * 6. 关卡生成
+   * ================================================================== */
+
+  function createItem(type, x, y) {
+    const def = ITEM_TYPES[type];
+    return {
+      type: type,
+      def: def,
+      x: x,
+      y: y,
+      r: def.r,
+      rot: rand(-def.rot, def.rot),
+      grabbed: false,
+      value: def.score,
+      weight: def.weight,
+    };
+  }
+
+  function generateItems(cfg) {
+    const items = [];
+    const area = { x0: 54, x1: W - 54, y0: 190, y1: H - 44 };
+    const list = [];
+
+    Object.keys(cfg.counts).forEach(function (type) {
+      const n = cfg.counts[type];
+      for (let i = 0; i < n; i++) list.push(type);
+    });
+
+    // 大件先放，避免最后没位置
+    list.sort(function (a, b) {
+      return ITEM_TYPES[b].r - ITEM_TYPES[a].r;
+    });
+
+    list.forEach(function (type) {
+      const def = ITEM_TYPES[type];
+      const r = def.r;
+      const halfH = def.h / 2;
+      let placed = false;
+
+      for (let attempt = 0; attempt < 340 && !placed; attempt++) {
+        const x = rand(area.x0 + def.w / 2, area.x1 - def.w / 2);
+        const y = rand(area.y0 + halfH, area.y1 - halfH);
+        const bias = clamp((r - 15) / 15, 0, 1) * 0.32;
+        const py = clamp(lerp(y, area.y1 - halfH, bias), area.y0 + halfH, area.y1 - halfH);
+
+        let ok = true;
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i];
+          const need = r + it.r + 12;
+          if (dist2(x, py, it.x, it.y) < need * need) { ok = false; break; }
+        }
+        if (ok) {
+          items.push(createItem(type, x, py));
+          placed = true;
+        }
+      }
+    });
+
+    return items;
+  }
+
+  /* ==================================================================
+   * 7. 游戏流程
+   * ================================================================== */
+
+  const screens = {};
+
+  function bindScreens() {
+    ['login', 'menu', 'clear', 'over', 'pause'].forEach(function (k) {
+      screens[k] = document.getElementById('screen-' + k);
+    });
+  }
+
+  function showScreen(name) {
+    Object.keys(screens).forEach(function (k) {
+      screens[k].classList.toggle('hidden', k !== name);
+    });
+  }
+
+  function hideScreens() {
+    Object.keys(screens).forEach(function (k) {
+      screens[k].classList.add('hidden');
+    });
+  }
+
+  function loadLevel(n) {
+    const cfg = levelConfig(n);
+    game.level = n;
+    game.config = cfg;
+    game.goal = cfg.goal;
+    game.levelTime = cfg.time;
+    game.timeLeft = cfg.time;
+    game.levelScore = 0;
+    game.items = generateItems(cfg);
+    game.hook = newHook();
+    game.popups = [];
+    game.intro = 1.6;
+    game.pendingWin = 0;
+    game.shake = 0;
+    game.state = 'playing';
+    hideScreens();
+
+    // 释放按钮焦点，避免空格键误触发「开始 / 下一关」按钮
+    if (document.activeElement && document.activeElement.blur) {
+      document.activeElement.blur();
+    }
+  }
+
+  function startGame() {
+    game.totalScore = 0;
+    loadLevel(1);
+    Sound.startBgm();
+  }
+
+  function nextLevel() {
+    loadLevel(game.level + 1);
+    Sound.resumeBgm();
+  }
+
+  function pauseGame() {
+    if (game.state !== 'playing') return;
+    game.state = 'paused';
+    Sound.pauseBgm();
+    showScreen('pause');
+  }
+
+  function resumeGame() {
+    if (game.state !== 'paused') return;
+    game.state = 'playing';
+    Sound.resumeBgm();
+    hideScreens();
+  }
+
+  function quitToMenu() {
+    game.state = 'menu';
+    updateMenuText();
+    showScreen('menu');
+    Sound.resumeBgm();
+  }
+
+  function winLevel() {
+    const bonus = Math.floor(game.timeLeft) * BONUS_PER_SEC;
+    game.totalScore += bonus;
+    saveBest();
+    game.state = 'levelclear';
+    Sound.play('cut');
+
+    document.getElementById('clearLevel').textContent = '第 ' + game.level + ' 关完成';
+    document.getElementById('clearScore').textContent = game.levelScore;
+    document.getElementById('clearBonus').textContent = '+' + bonus;
+    document.getElementById('clearTotal').textContent = game.totalScore;
+    document.getElementById('btnNext').textContent = '进入第 ' + (game.level + 1) + ' 关';
+    showScreen('clear');
+  }
+
+  function gameOver() {
+    game.state = 'gameover';
+    saveBest();
+    Sound.play('cut');
+
+    document.getElementById('overScore').textContent = game.totalScore;
+    document.getElementById('overLevel').textContent = '第 ' + game.level + ' 关';
+    document.getElementById('overBest').textContent = game.best;
+    showScreen('over');
+  }
+
+  function saveBest() {
+    if (game.totalScore > game.best) {
+      game.best = game.totalScore;
+      try { localStorage.setItem('goldminer.best', String(game.best)); } catch (e) {}
+    }
+  }
+
+  function loadBest() {
+    let v = 0;
+    try { v = parseInt(localStorage.getItem('goldminer.best') || '0', 10) || 0; } catch (e) { v = 0; }
+    game.best = v;
+  }
+
+  /* ==================================================================
+   * 8. 钩爪逻辑
+   * ================================================================== */
+
+  function shoot() {
+    if (game.state !== 'playing') return;
+    if (game.hook.state !== 'swing') return;
+    game.hook.state = 'extend';
+    Sound.play('dig');
+  }
+
+  function retractSpeedOf(item) {
+    if (!item) return EMPTY_RETRACT;
+    return clamp(RETRACT_BASE / item.weight, MIN_RETRACT, 700);
+  }
+
+  function updateHook(dt) {
+    const h = game.hook;
+
+    if (h.state === 'swing') {
+      h.phase += game.config.swingSpeed * dt;
+      h.angle = Math.sin(h.phase) * MAX_ANGLE;
+      h.len = MIN_LEN;
+    } else if (h.state === 'extend') {
+      stepExtension(dt, h);
+    } else if (h.state === 'retract') {
+      const speed = retractSpeedOf(h.grabbed);
+      h.len -= speed * dt;
+      if (h.len <= MIN_LEN) {
+        h.len = MIN_LEN;
+        deliver(h);
+      }
+    }
+
+    h.tipX = PIVOT.x + Math.sin(h.angle) * h.len;
+    h.tipY = PIVOT.y + Math.cos(h.angle) * h.len;
+
+    // 被抓住的物品跟随钩尖
+    if (h.grabbed) {
+      h.grabbed.x = h.tipX;
+      h.grabbed.y = h.tipY + h.grabbed.def.h * 0.42;
+    }
+  }
+
+  /** 放出阶段：按 6px 步进做碰撞检测，避免高速穿透 */
+  function stepExtension(dt, h) {
+    const target = Math.min(MAX_LEN, h.len + EXTEND_SPEED * dt);
+    const STEP = 6;
+    let l = h.len;
+    let hit = null;
+    let endLen = target;
+    let outOfBounds = false;
+
+    while (l < target) {
+      l = Math.min(l + STEP, target);
+      const tx = PIVOT.x + Math.sin(h.angle) * l;
+      const ty = PIVOT.y + Math.cos(h.angle) * l;
+
+      if (tx < 8 || tx > W - 8 || ty > H - 10 || ty < PIVOT.y + 20) {
+        outOfBounds = true;
+        endLen = l;
+        break;
+      }
+
+      for (let i = 0; i < game.items.length; i++) {
+        const it = game.items[i];
+        if (it.grabbed) continue;
+        const reach = it.r * 0.9 + 8;
+        if (dist2(tx, ty, it.x, it.y) < reach * reach) {
+          hit = it;
+          endLen = l;
+          break;
+        }
+      }
+      if (hit) break;
+    }
+
+    h.len = endLen;
+
+    if (hit) {
+      h.grabbed = hit;
+      hit.grabbed = true;
+      h.state = 'retract';
+      game.shake = hit.type === 'stone' || hit.type === 'barrel' ? 3 : 1.4;
+    } else if (outOfBounds || h.len >= MAX_LEN) {
+      h.state = 'retract';
+    }
+  }
+
+  /** 钩爪回到悬挂点：结算 */
+  function deliver(h) {
+    const it = h.grabbed;
+    h.state = 'swing';
+    h.grabbed = null;
+    if (!it) return;
+
+    if (it.def.timeBonus) {
+      game.timeLeft += it.def.timeBonus;
+      game.popups.push({
+        x: PIVOT.x + rand(-24, 24),
+        y: PIVOT.y + 78,
+        text: '时间 +' + it.def.timeBonus + 's',
+        color: '#9df08e',
+        life: 1.2,
+        maxLife: 1.2,
+        size: 26,
+      });
+      Sound.play('boom');
+    } else {
+      game.levelScore += it.value;
+      game.totalScore += it.value;
+
+      game.popups.push({
+        x: PIVOT.x + rand(-24, 24),
+        y: PIVOT.y + 78,
+        text: '+' + it.value,
+        color: it.value >= 300 ? '#ffd85e' : it.value >= 100 ? '#fff0c4' : '#d8cbb4',
+        life: 1.1,
+        maxLife: 1.1,
+        size: it.value >= 300 ? 30 : 24,
+      });
+
+      if (it.value >= 300) Sound.play('high');
+      else if (it.value >= 100) Sound.play('normal');
+      else Sound.play('low');
+    }
+
+    game.items = game.items.filter(function (x) { return x !== it; });
+
+    if (game.levelScore >= game.goal && game.pendingWin <= 0) {
+      game.pendingWin = 0.55;
+    }
+  }
+
+  /* ==================================================================
+   * 9. 每帧更新
+   * ================================================================== */
+
+  function update(dt) {
+    if (game.shake > 0) game.shake = Math.max(0, game.shake - dt * 22);
+
+    for (let i = game.popups.length - 1; i >= 0; i--) {
+      const p = game.popups[i];
+      p.life -= dt;
+      p.y -= dt * 34;
+      if (p.life <= 0) game.popups.splice(i, 1);
+    }
+
+    if (game.state !== 'playing') return;
+
+    if (game.intro > 0) {
+      game.intro -= dt;
+      updateHook(dt);
+      return;   // 开场横幅期间不计时
+    }
+
+    updateHook(dt);
+
+    if (game.pendingWin > 0) {
+      game.pendingWin -= dt;
+      if (game.pendingWin <= 0) winLevel();
+      return;
+    }
+
+    game.timeLeft = Math.max(0, game.timeLeft - dt);
+    if (game.timeLeft <= 0) {
+      gameOver();
+    }
+  }
+
+  /* ==================================================================
+   * 10. 渲染
+   * ================================================================== */
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  let dpr = 1;
+
+  function setupCanvas() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    if (ctx.imageSmoothingQuality) ctx.imageSmoothingQuality = 'high';
+  }
+
+  /** 按 cover 方式铺满画布 */
+  function drawCover(key) {
+    if (!imgReady(key)) return false;
+    const im = IMG[key];
+    const ir = im.naturalWidth / im.naturalHeight;
+    const cr = W / H;
+    let dw = W, dh = H;
+    if (ir > cr) { dh = H; dw = H * ir; } else { dw = W; dh = W / ir; }
+    ctx.drawImage(im, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    return true;
+  }
+
+  function drawCave() {
+    const bgKey = game.level % 2 === 0 ? 'bg1' : 'bg0';
+
+    if (!drawCover(bgKey)) {
+      // 兜底：程序化洞穴
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#3a2a16');
+      g.addColorStop(0.5, '#241a0d');
+      g.addColorStop(1, '#120c06');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 压暗，提升物品对比度
+    const veil = ctx.createLinearGradient(0, 0, 0, H);
+    veil.addColorStop(0, 'rgba(24, 13, 2, .66)');
+    veil.addColorStop(0.35, 'rgba(24, 13, 2, .52)');
+    veil.addColorStop(1, 'rgba(12, 7, 2, .64)');
+    ctx.fillStyle = veil;
+    ctx.fillRect(0, 0, W, H);
+
+    // 左右暗角
+    const vg = ctx.createLinearGradient(0, 0, 130, 0);
+    vg.addColorStop(0, 'rgba(0,0,0,.45)');
+    vg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, 130, H);
+    ctx.save();
+    ctx.translate(W, 0);
+    ctx.scale(-1, 1);
+    ctx.fillRect(0, 0, 130, H);
+    ctx.restore();
+  }
+
+  /* ---------- 物品 ---------- */
+
+  function drawItem(it) {
+    const def = it.def;
+    ctx.save();
+    ctx.translate(it.x, it.y);
+    let rot = it.rot;
+    if (it.grabbed) rot += Math.sin(performance.now() / 60) * 0.06;
+    ctx.rotate(rot);
+
+    if (imgReady(def.sprite)) {
+      ctx.drawImage(IMG[def.sprite], -def.w / 2, -def.h / 2, def.w, def.h);
+    } else {
+      drawItemFallback(it);
+    }
+    ctx.restore();
+  }
+
+  /** 素材缺失时的矢量兜底 */
+  function drawItemFallback(it) {
+    const def = it.def;
+    const w = def.w, h = def.h;
+
+    if (def.shape === 'stick') {
+      ctx.fillStyle = '#d94b3a';
+      roundRect(ctx, -w * 0.22, -h / 2, w * 0.44, h, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#f0d08a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -h / 2 + 3);
+      ctx.lineTo(0, h / 2 - 3);
+      ctx.stroke();
+    } else if (def.shape === 'diamond') {
+      ctx.beginPath();
+      ctx.moveTo(0, -h / 2);
+      ctx.lineTo(w / 2, -h * 0.12);
+      ctx.lineTo(0, h / 2);
+      ctx.lineTo(-w / 2, -h * 0.12);
+      ctx.closePath();
+      const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+      g.addColorStop(0, '#dcfbff');
+      g.addColorStop(0.45, def.color);
+      g.addColorStop(1, '#1f8ea6');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = '#0e6c80';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (def.shape === 'barrel') {
+      const g = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+      g.addColorStop(0, '#8a5a2c');
+      g.addColorStop(0.45, def.color);
+      g.addColorStop(1, '#7a4c22');
+      ctx.fillStyle = g;
+      roundRect(ctx, -w / 2, -h / 2, w, h, 10);
+      ctx.fill();
+      ctx.strokeStyle = '#5c3616';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#3d2410';
+      ctx.fillRect(-w / 2, -h * 0.18, w, 6);
+      ctx.fillRect(-w / 2, h * 0.18, w, 6);
+    } else if (def.shape === 'gold') {
+      const g = ctx.createRadialGradient(-w * 0.15, -h * 0.18, w * 0.1, 0, 0, w * 0.7);
+      g.addColorStop(0, '#ffe887');
+      g.addColorStop(0.55, def.color);
+      g.addColorStop(1, '#8c6207');
+      ctx.beginPath();
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        const rr = (w / 2) * (0.82 + ((i * 37) % 11) / 40);
+        const px = Math.cos(a) * rr;
+        const py = Math.sin(a) * rr * 0.95;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = '#8c6207';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rr = (w / 2) * (0.78 + ((i * 53) % 13) / 50);
+        const px = Math.cos(a) * rr;
+        const py = Math.sin(a) * rr * 0.92;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      const g = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+      g.addColorStop(0, '#c3ccd3');
+      g.addColorStop(0.5, def.color);
+      g.addColorStop(1, '#4e575e');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = '#3c444a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+
+  function drawItems() {
+    for (let i = 0; i < game.items.length; i++) {
+      const it = game.items[i];
+      if (it.grabbed) continue;
+      drawItem(it);
+    }
+  }
+
+  /* ---------- 钩爪 ---------- */
+
+  function drawHook() {
+    const h = game.hook;
+
+    // 绳索
+    ctx.beginPath();
+    ctx.moveTo(PIVOT.x, PIVOT.y - 4);
+    ctx.lineTo(h.tipX, h.tipY);
+    ctx.strokeStyle = 'rgba(50, 32, 12, .55)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(PIVOT.x, PIVOT.y - 4);
+    ctx.lineTo(h.tipX, h.tipY);
+    ctx.strokeStyle = 'rgba(246, 226, 190, .9)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 抓取中的物品
+    if (h.grabbed) drawItem(h.grabbed);
+
+    // 钩爪本体
+    ctx.save();
+    ctx.translate(h.tipX, h.tipY);
+    ctx.rotate(-h.angle);
+
+    if (imgReady('hook')) {
+      const s = 1.2;
+      const w = 35 * s;
+      const hh = 20 * s;
+      const squash = h.grabbed ? 0.86 : 1;
+      ctx.drawImage(IMG.hook, -w / 2, -3, w, hh * squash);
+    } else {
+      ctx.strokeStyle = '#dfe6ec';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      const open = h.grabbed ? 0.4 : 1;
+      for (let s = -1; s <= 1; s += 2) {
+        ctx.beginPath();
+        ctx.moveTo(0, -2);
+        ctx.quadraticCurveTo(s * 11 * open, 11, s * 15 * open, 23);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, -3, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#8f99a2';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /* ---------- 矿工与 HUD ---------- */
+
+  function drawMiner() {
+    if (imgReady('miner')) {
+      const s = 1.4;
+      const w = 86 * s;
+      const h = 69 * s;
+      // 让素材里的绞盘正好落在悬挂点上
+      const x = PIVOT.x - 32 * s;
+      const y = PIVOT.y - 52 * s;
+      ctx.drawImage(IMG.miner, x, y, w, h);
+      return;
+    }
+
+    // 兜底矢量矿工
+    ctx.save();
+    ctx.translate(PIVOT.x - 110, CAVE_TOP);
+    ctx.fillStyle = '#2f6ea8';
+    roundRect(ctx, -13, -34, 26, 26, 5);
+    ctx.fill();
+    ctx.fillStyle = '#243b57';
+    ctx.fillRect(-11, -9, 9, 9);
+    ctx.fillRect(2, -9, 9, 9);
+    ctx.beginPath();
+    ctx.arc(0, -46, 11, 0, Math.PI * 2);
+    ctx.fillStyle = '#f0c9a0';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -47, 12.5, Math.PI, Math.PI * 2);
+    ctx.fillStyle = '#f2b431';
+    ctx.fill();
+    ctx.fillRect(-15, -48, 30, 4);
+    ctx.restore();
+  }
+
+  function drawBeam() {
+    const hgt = 18;
+    const y = CAVE_TOP - hgt - 1;
+
+    if (imgReady('brick')) {
+      const iw = 96;
+      for (let x = 0; x < W; x += iw) {
+        ctx.drawImage(IMG.brick, x, y, iw, hgt);
+      }
+    } else {
+      const gb = ctx.createLinearGradient(0, y, 0, y + hgt);
+      gb.addColorStop(0, '#7a5528');
+      gb.addColorStop(1, '#3a2611');
+      ctx.fillStyle = gb;
+      ctx.fillRect(0, y, W, hgt);
+    }
+
+    // 上缘高光 + 下缘阴影，做出木板厚度
+    const g = ctx.createLinearGradient(0, y, 0, y + hgt);
+    g.addColorStop(0, 'rgba(255, 226, 170, .22)');
+    g.addColorStop(0.35, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,.62)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y, W, hgt);
+
+    // 梁下的投影
+    const sh = ctx.createLinearGradient(0, y + hgt, 0, y + hgt + 26);
+    sh.addColorStop(0, 'rgba(0,0,0,.5)');
+    sh.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sh;
+    ctx.fillRect(0, y + hgt, W, 26);
+  }
+
+  function drawCard(c) {
+    roundRect(ctx, c.x, c.y, c.w, c.h, 12);
+    ctx.fillStyle = 'rgba(14, 10, 4, .74)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(246, 201, 69, .28)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  function drawHUD() {
+    drawBeam();
+    drawMiner();
+
+    // ---------- 左卡片：关卡 / 目标 ----------
+    const c1 = { x: 18, y: 12, w: 300, h: 74 };
+    drawCard(c1);
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f6c945';
+    ctx.font = 'bold 19px "PingFang SC", sans-serif';
+    ctx.fillText('第 ' + game.level + ' 关', c1.x + 16, c1.y + 28);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#b6a68c';
+    ctx.font = '13px "PingFang SC", sans-serif';
+    ctx.fillText('目标 ' + game.goal, c1.x + c1.w - 16, c1.y + 27);
+
+    const barX = c1.x + 16;
+    const barW = c1.w - 32;
+    const barY = c1.y + 38;
+    ctx.fillStyle = 'rgba(0,0,0,.6)';
+    roundRect(ctx, barX, barY, barW, 10, 5);
+    ctx.fill();
+
+    const prog = clamp(game.levelScore / game.goal, 0, 1);
+    if (prog > 0) {
+      const pg = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+      pg.addColorStop(0, '#f0b429');
+      pg.addColorStop(1, prog >= 1 ? '#8ef08a' : '#ffe07a');
+      ctx.fillStyle = pg;
+      roundRect(ctx, barX, barY, Math.max(6, barW * prog), 10, 5);
+      ctx.fill();
+    }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#d8cbb4';
+    ctx.font = '12px "PingFang SC", sans-serif';
+    ctx.fillText('本关得分 ' + game.levelScore, barX, c1.y + 66);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#8d8175';
+    ctx.fillText('总分 ' + game.totalScore, c1.x + c1.w - 16, c1.y + 66);
+
+    // ---------- 右卡片：时间 ----------
+    const c2 = { x: W - 318, y: 12, w: 300, h: 74 };
+    drawCard(c2);
+
+    const low = game.timeLeft <= 10;
+    const pulse = low && Math.floor(performance.now() / 260) % 2 === 0;
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#b6a68c';
+    ctx.font = '13px "PingFang SC", sans-serif';
+    ctx.fillText('剩余时间', c2.x + 16, c2.y + 27);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = pulse ? '#ff6b52' : low ? '#ffa48f' : '#f6c945';
+    ctx.font = 'bold 20px "SF Mono", Consolas, monospace';
+    ctx.fillText(game.timeLeft.toFixed(1) + 's', c2.x + c2.w - 16, c2.y + 29);
+
+    const tX = c2.x + 16;
+    const tW = c2.w - 32;
+    const tY = c2.y + 38;
+    ctx.fillStyle = 'rgba(0,0,0,.6)';
+    roundRect(ctx, tX, tY, tW, 10, 5);
+    ctx.fill();
+
+    const tp = clamp(game.timeLeft / game.levelTime, 0, 1);
+    const tg = ctx.createLinearGradient(tX, 0, tX + tW, 0);
+    if (low) {
+      tg.addColorStop(0, '#c8321f');
+      tg.addColorStop(1, '#ff6b52');
+    } else {
+      tg.addColorStop(0, '#2f8f4e');
+      tg.addColorStop(1, '#7fd88a');
+    }
+    ctx.fillStyle = tg;
+    if (tp > 0) {
+      roundRect(ctx, tX, tY, Math.max(6, tW * tp), 10, 5);
+      ctx.fill();
+    }
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#8d8175';
+    ctx.font = '12px "PingFang SC", sans-serif';
+    ctx.fillText(Sound.muted ? '静音 (M)' : '音效 开 (M)', c2.x + c2.w - 16, c2.y + 66);
+
+    // 底部操作提示（带底片，保证在浅色背景上也清晰）
+    const hint = '空格 / ↓ / 点击画面　放出钩爪　·　P 暂停';
+    ctx.font = '12px "PingFang SC", sans-serif';
+    const tw = ctx.measureText(hint).width;
+    ctx.fillStyle = 'rgba(0,0,0,.32)';
+    roundRect(ctx, W / 2 - tw / 2 - 12, H - 26, tw + 24, 20, 10);
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255, 245, 220, .75)';
+    ctx.fillText(hint, W / 2, H - 12);
+  }
+
+  function drawPopups() {
+    for (let i = 0; i < game.popups.length; i++) {
+      const p = game.popups[i];
+      const a = clamp(p.life / 0.45, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold ' + p.size + 'px "PingFang SC", sans-serif';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(0,0,0,.65)';
+      ctx.strokeText(p.text, p.x, p.y);
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, p.y);
+      ctx.restore();
+    }
+  }
+
+  function drawIntro() {
+    if (game.intro <= 0) return;
+    const t = game.intro;
+    const a = clamp(t / 0.45, 0, 1) * clamp((1.6 - t) / 0.25, 0, 1);
+
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const cy = 300;
+    const g = ctx.createLinearGradient(0, cy - 70, 0, cy + 70);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(0.5, 'rgba(0,0,0,.62)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, cy - 70, W, 140);
+
+    ctx.font = 'bold 46px "PingFang SC", sans-serif';
+    ctx.fillStyle = '#ffd85e';
+    ctx.shadowColor = 'rgba(255, 200, 70, .5)';
+    ctx.shadowBlur = 24;
+    ctx.fillText('第 ' + game.level + ' 关', W / 2, cy - 22);
+
+    ctx.shadowBlur = 0;
+    ctx.font = '17px "PingFang SC", sans-serif';
+    ctx.fillStyle = '#e8dcc6';
+    ctx.fillText('目标 ' + game.goal + ' 分　·　限时 ' + game.levelTime + ' 秒', W / 2, cy + 26);
+
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.save();
+    if (game.shake > 0.2) {
+      ctx.translate(rand(-1, 1) * game.shake, rand(-1, 1) * game.shake);
+    }
+    drawCave();
+    drawItems();
+    drawHook();
+    ctx.restore();
+
+    // 登录 / 主菜单只作为背景，不显示游戏内 HUD
+    if (game.state !== 'login' && game.state !== 'menu') {
+      drawHUD();
+    } else {
+      drawBeam();
+      drawMiner();
+    }
+    drawPopups();
+    drawIntro();
+  }
+
+  /* ==================================================================
+   * 11. 输入
+   * ================================================================== */
+
+  function onKeyDown(e) {
+    const code = e.code;
+
+    // 在输入框里打字时不拦截（否则 Enter 无法提交表单、字母键会误触发静音）
+    const tag = (e.target && e.target.tagName ? e.target.tagName : '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') return;
+
+    if (['Space', 'ArrowDown', 'ArrowUp', 'Enter', 'NumpadEnter', 'KeyP', 'Escape', 'KeyM'].indexOf(code) >= 0) {
+      e.preventDefault();
+    }
+
+    if (code === 'KeyM') {
+      Sound.toggle();
+      return;
+    }
+
+    if (game.state === 'playing') {
+      if (code === 'Space' || code === 'ArrowDown' || code === 'Enter' || code === 'NumpadEnter') {
+        shoot();
+      } else if (code === 'KeyP' || code === 'Escape') {
+        pauseGame();
+      }
+    } else if (game.state === 'paused') {
+      if (code === 'KeyP' || code === 'Escape') {
+        resumeGame();
+      }
+    }
+  }
+
+  /* ==================================================================
+   * 12. 界面绑定
+   * ================================================================== */
+
+  function updateMenuText() {
+    document.getElementById('menuUser').textContent = game.user || '矿工';
+    document.getElementById('menuBest').textContent = game.best;
+  }
+
+  function buildValueList() {
+    const ul = document.getElementById('valueList');
+    ul.innerHTML = '';
+    Object.keys(ITEM_TYPES).forEach(function (type) {
+      const def = ITEM_TYPES[type];
+      const li = document.createElement('li');
+
+      const im = document.createElement('img');
+      im.src = ASSET_DIR + IMAGE_FILES[def.sprite];
+      im.alt = def.label;
+      im.onerror = function () {
+        const dot = document.createElement('i');
+        dot.style.cssText = 'width:10px;height:10px;border-radius:3px;background:' + def.color;
+        if (im.parentNode) im.parentNode.replaceChild(dot, im);
+      };
+
+      const name = document.createElement('span');
+      name.textContent = def.label;
+
+      const val = document.createElement('b');
+      val.textContent = def.note ? def.note : String(def.score);
+
+      li.appendChild(im);
+      li.appendChild(name);
+      li.appendChild(val);
+      ul.appendChild(li);
+    });
+  }
+
+  function bindUI() {
+    document.getElementById('loginForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const input = document.getElementById('nickname');
+      const name = (input.value || '').trim().slice(0, 12);
+      if (!name) {
+        input.focus();
+        input.placeholder = '至少输入一个字吧 :)';
+        return;
+      }
+      game.user = name;
+      try { localStorage.setItem('goldminer.user', name); } catch (err) {}
+      loadBest();
+      updateMenuText();
+      game.state = 'menu';
+      showScreen('menu');
+      Sound.startBgm();
+    });
+
+    document.getElementById('btnStart').addEventListener('click', startGame);
+    document.getElementById('btnNext').addEventListener('click', nextLevel);
+    document.getElementById('btnRetry').addEventListener('click', startGame);
+    document.getElementById('btnHome').addEventListener('click', quitToMenu);
+    document.getElementById('btnResume').addEventListener('click', resumeGame);
+    document.getElementById('btnQuit').addEventListener('click', quitToMenu);
+  }
+
+  /* ==================================================================
+   * 13. 主循环 & 启动
+   * ================================================================== */
+
+  let lastTime = 0;
+
+  function frame(now) {
+    if (!lastTime) lastTime = now;
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  function boot() {
+    bindScreens();
+    setupCanvas();
+    buildValueList();
+    bindUI();
+
+    loadImages();
+
+    game.hook = newHook();
+    loadBest();
+
+    try {
+      const saved = localStorage.getItem('goldminer.user');
+      if (saved) {
+        game.user = saved;
+        document.getElementById('nickname').value = saved;
+      }
+    } catch (e) {}
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', setupCanvas);
+    window.addEventListener('blur', pauseGame);
+
+    // 鼠标 / 触屏也能放钩
+    canvas.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      shoot();
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) pauseGame();
+    });
+
+    showScreen('login');
+    requestAnimationFrame(frame);
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
